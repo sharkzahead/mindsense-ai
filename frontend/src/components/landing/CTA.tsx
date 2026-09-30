@@ -22,7 +22,7 @@ const CTA = () => {
             tracking, and optional multimodal insights in one place.
           </p>
 
-          <Button asChild size="lg" className="mt-8">
+          <Button size="lg" className="mt-8">
             <a href="/register">
               Get Started
               <ArrowRight className="ml-2 h-4 w-4" />

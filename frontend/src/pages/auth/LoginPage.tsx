@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, LogIn } from "lucide-react";
 import { useState } from "react";
 
@@ -6,24 +6,48 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { login } from "@/services/auth/authService";
+
 const LoginPage = () => {
+  const navigate = useNavigate();
+
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
 
-    console.log("Login attempt:", {
-      email,
-      password,
-    });
+    try {
+      setLoading(true);
+
+      const response = await login({
+        email,
+        password,
+      });
+
+      localStorage.setItem("token", response.access_token);
+
+      navigate("/dashboard");
+    } catch (error) {
+      console.error("Login error:", error);
+      alert("Invalid email or password.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="w-full max-w-md">
       <div className="mb-8 text-center lg:hidden">
-        <h1 className="text-3xl font-bold text-white">MindSense AI</h1>
+        <h1 className="text-3xl font-bold text-white">
+          MindSense AI
+        </h1>
+
         <p className="mt-2 text-slate-400">
           Your AI-powered wellness companion
         </p>
@@ -55,7 +79,9 @@ const LoginPage = () => {
               type="email"
               placeholder="you@example.com"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) =>
+                setEmail(event.target.value)
+              }
               required
               className="h-12 border-white/10 bg-slate-900/70 text-white placeholder:text-slate-500"
             />
@@ -63,7 +89,10 @@ const LoginPage = () => {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label htmlFor="password" className="text-slate-200">
+              <Label
+                htmlFor="password"
+                className="text-slate-200"
+              >
                 Password
               </Label>
 
@@ -81,7 +110,9 @@ const LoginPage = () => {
                 type={showPassword ? "text" : "password"}
                 placeholder="Enter your password"
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(event) =>
+                  setPassword(event.target.value)
+                }
                 required
                 className="h-12 border-white/10 bg-slate-900/70 pr-12 text-white placeholder:text-slate-500"
               />
@@ -89,9 +120,13 @@ const LoginPage = () => {
               <button
                 type="button"
                 aria-label={
-                  showPassword ? "Hide password" : "Show password"
+                  showPassword
+                    ? "Hide password"
+                    : "Show password"
                 }
-                onClick={() => setShowPassword((current) => !current)}
+                onClick={() =>
+                  setShowPassword((current) => !current)
+                }
                 className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-2 text-slate-400 transition hover:bg-white/5 hover:text-white"
               >
                 {showPassword ? (
@@ -111,8 +146,12 @@ const LoginPage = () => {
             Remember me
           </label>
 
-          <Button type="submit" className="h-12 w-full">
-            Sign in
+          <Button
+            type="submit"
+            disabled={loading}
+            className="h-12 w-full"
+          >
+            {loading ? "Signing in..." : "Sign in"}
           </Button>
         </form>
 
@@ -128,8 +167,9 @@ const LoginPage = () => {
       </div>
 
       <p className="mt-6 text-center text-xs leading-5 text-slate-500">
-        MindSense AI provides educational information and emotional support
-        only. It is not a medical diagnosis tool.
+        MindSense AI provides educational information and
+        emotional support only. It is not a medical diagnosis
+        tool.
       </p>
     </div>
   );

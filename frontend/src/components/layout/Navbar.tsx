@@ -37,11 +37,11 @@ const Navbar = () => {
         </nav>
 
         <div className="hidden items-center gap-3 md:flex">
-          <Button asChild variant="ghost">
+          <Button variant="ghost">
             <a href="/login">Login</a>
           </Button>
 
-          <Button asChild>
+          <Button>
             <a href="/register">Get Started</a>
           </Button>
         </div>
