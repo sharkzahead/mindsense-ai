@@ -26,7 +26,7 @@ def get_emergency_settings(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    user_id = current_user["user_id"]
+    user_id = current_user.id
 
     settings = (
         db.query(EmergencySettings)
@@ -58,7 +58,7 @@ def update_emergency_settings(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    user_id = current_user["user_id"]
+    user_id = current_user.id
 
     settings = (
         db.query(EmergencySettings)

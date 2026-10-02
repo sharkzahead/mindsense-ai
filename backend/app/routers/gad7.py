@@ -22,7 +22,7 @@ def submit_gad7(
 ):
     return save_gad7(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         data=data,
     )
 
@@ -34,5 +34,5 @@ def gad7_history(
 ):
     return get_gad7_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )

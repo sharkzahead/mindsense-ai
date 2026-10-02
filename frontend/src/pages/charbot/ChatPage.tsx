@@ -1,4 +1,5 @@
 import {
+  FormEvent,
   useEffect,
   useRef,
   useState,
@@ -6,664 +7,753 @@ import {
 
 import ReactMarkdown from "react-markdown";
 
-import {
-  AlertTriangle,
-  MessageCircle,
-  Phone,
-  ShieldAlert,
-  X,
-} from "lucide-react";
-
 import api from "@/services/api/api";
-
-import VoiceInput from "@/components/speech/VoiceInput";
-
 import LocationSharing from "@/components/emergency/LocationSharing";
 
-
-interface Message {
-  id?: number;
+interface ChatMessage {
+  id: string;
   role: "user" | "assistant";
   content: string;
-  created_at?: string;
+  timestamp: Date;
 }
-
-
-interface EmergencyContact {
-  id: number;
-  name: string;
-  phone: string;
-  relationship: string | null;
-}
-
 
 interface ChatResponse {
   reply: string;
   is_crisis: boolean;
+
+  sentiment?: string | null;
+  sentiment_confidence?: number | null;
+
+  facial_emotion?: string | null;
+  facial_confidence?: number | null;
+
+  sleep_hours?: number | null;
+  sleep_score?: number | null;
+
+  stress_level?: number | null;
+  stress_category?: string | null;
+
+  phq9_score?: number | null;
+  phq9_severity?: string | null;
+
+  gad7_score?: number | null;
+  gad7_severity?: string | null;
+
+  exercise_score?: number | null;
+  social_score?: number | null;
 }
 
+const QUICK_PROMPTS = [
+  "I'm feeling stressed today.",
+  "I feel anxious and overwhelmed.",
+  "I don't feel motivated lately.",
+  "I just need someone to talk to.",
+];
 
-const ChatPage = () => {
+const INITIAL_MESSAGE: ChatMessage = {
+  id: "welcome-message",
+  role: "assistant",
+  content:
+    "Hi, I'm MindSense AI. I'm here to listen and support you. You can tell me how you're feeling, what's bothering you, or simply talk about your day.",
+  timestamp: new Date(),
+};
 
-  const [messages, setMessages] =
-    useState<Message[]>([]);
+export default function ChatPage() {
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    INITIAL_MESSAGE,
+  ]);
 
-  const [input, setInput] =
-    useState("");
+  const [input, setInput] = useState("");
 
-  const [loadingHistory, setLoadingHistory] =
-    useState(true);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const [sending, setSending] =
-    useState(false);
-
-  const [error, setError] =
-    useState("");
-
-  const [emergencyContacts, setEmergencyContacts] =
-    useState<EmergencyContact[]>([]);
-
-  const [showEmergencyPanel, setShowEmergencyPanel] =
-    useState(false);
+  const [error, setError] = useState("");
 
   const [showLocationSharing, setShowLocationSharing] =
     useState(false);
 
+  const [autoStartEmergency, setAutoStartEmergency] =
+    useState(false);
+
+  const [isListening, setIsListening] = useState(false);
 
   const messagesEndRef =
     useRef<HTMLDivElement | null>(null);
 
+  const recognitionRef =
+    useRef<any>(null);
 
-  // ==========================================================
-  // LOAD CHAT HISTORY + EMERGENCY CONTACTS
-  // ==========================================================
-
-  useEffect(() => {
-
-    const loadChatData =
-      async () => {
-
-        setLoadingHistory(true);
-
-        setError("");
-
-
-        // --------------------------------------------------
-        // LOAD CHAT HISTORY
-        // --------------------------------------------------
-
-        try {
-
-          const response =
-            await api.get(
-              "/ai/history",
-            );
-
-
-          const history: Message[] =
-            response.data.map(
-              (item: {
-                id: number;
-                role: string;
-                message: string;
-                created_at?: string;
-              }) => ({
-                id: item.id,
-
-                role:
-                  item.role === "user"
-                    ? "user"
-                    : "assistant",
-
-                content: item.message,
-
-                created_at:
-                  item.created_at,
-              }),
-            );
-
-
-          if (
-            history.length > 0
-          ) {
-
-            setMessages(
-              history,
-            );
-
-          } else {
-
-            setMessages([
-              {
-                role: "assistant",
-
-                content:
-                  "Hello! I'm MindSense AI. I'm here to listen and provide supportive wellness guidance. How are you feeling today?",
-              },
-            ]);
-          }
-
-        } catch (err) {
-
-          console.error(
-            "Chat history error:",
-            err,
-          );
-
-
-          setMessages([
-            {
-              role: "assistant",
-
-              content:
-                "Hello! I'm MindSense AI. I'm here to listen and provide supportive wellness guidance. How are you feeling today?",
-            },
-          ]);
-
-
-          setError(
-            "Unable to load your previous conversation.",
-          );
-        }
-
-
-        // --------------------------------------------------
-        // LOAD EMERGENCY CONTACTS
-        // --------------------------------------------------
-
-        try {
-
-          const response =
-            await api.get<EmergencyContact[]>(
-              "/emergency-contacts",
-            );
-
-
-          setEmergencyContacts(
-            response.data,
-          );
-
-        } catch (err) {
-
-          console.error(
-            "Emergency contacts error:",
-            err,
-          );
-
-
-          setEmergencyContacts([]);
-        }
-
-
-        setLoadingHistory(false);
-      };
-
-
-    loadChatData();
-
-  }, []);
-
-
-  // ==========================================================
-  // AUTO SCROLL
-  // ==========================================================
+  // ============================================================
+  // SCROLL TO BOTTOM
+  // ============================================================
 
   useEffect(() => {
-
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
     });
+  }, [messages, isLoading]);
 
-  }, [
-    messages,
-    sending,
-  ]);
+  // ============================================================
+  // VOICE RECOGNITION SETUP
+  // ============================================================
 
+  useEffect(() => {
+    const SpeechRecognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
 
-  // ==========================================================
-  // VOICE INPUT
-  // ==========================================================
+    if (!SpeechRecognition) {
+      return;
+    }
 
-  const handleVoiceTranscript =
-    (text: string) => {
+    const recognition =
+      new SpeechRecognition();
 
-      setInput(
-        (previous) =>
-          previous
-            ? `${previous} ${text}`
-            : text,
-      );
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = "en-IN";
+
+    recognition.onstart = () => {
+      setIsListening(true);
     };
 
+    recognition.onresult = (event: any) => {
+      let transcript = "";
 
-  // ==========================================================
-  // WHATSAPP HELPER
-  // ==========================================================
-
-  const formatWhatsAppNumber =
-    (
-      phone: string,
-    ) => {
-
-      return phone.replace(
-        /[^\d]/g,
-        "",
-      );
-    };
-
-
-  const getWhatsAppUrl =
-    (
-      contact: EmergencyContact,
-    ) => {
-
-      const phone =
-        formatWhatsAppNumber(
-          contact.phone,
-        );
-
-
-      const message =
-        "Hi, I'm having a difficult time right now and could use your support. Please contact me or stay with me if you can.";
-
-
-      return (
-        `https://wa.me/${phone}` +
-        `?text=${encodeURIComponent(message)}`
-      );
-    };
-
-
-  // ==========================================================
-  // SEND MESSAGE
-  // ==========================================================
-
-  const sendMessage =
-    async () => {
-
-      const trimmedMessage =
-        input.trim();
-
-
-      if (
-        !trimmedMessage ||
-        sending
+      for (
+        let i = event.resultIndex;
+        i < event.results.length;
+        i++
       ) {
-
-        return;
+        transcript +=
+          event.results[i][0].transcript;
       }
 
+      setInput(transcript);
+    };
 
-      setError("");
+    recognition.onerror = (event: any) => {
+      console.error(
+        "Speech recognition error:",
+        event,
+      );
 
+      setIsListening(false);
+    };
 
-      const userMessage: Message = {
-        role: "user",
-        content: trimmedMessage,
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current =
+      recognition;
+
+    return () => {
+      try {
+        recognition.stop();
+      } catch {
+        // Already stopped.
+      }
+
+      recognitionRef.current = null;
+    };
+  }, []);
+
+  // ============================================================
+  // START / STOP VOICE
+  // ============================================================
+
+  const toggleVoiceInput = () => {
+    if (!recognitionRef.current) {
+      setError(
+        "Voice input is not supported by this browser. Please use Chrome or Edge.",
+      );
+
+      return;
+    }
+
+    setError("");
+
+    if (isListening) {
+      recognitionRef.current.stop();
+
+      setIsListening(false);
+
+      return;
+    }
+
+    try {
+      recognitionRef.current.start();
+    } catch (err) {
+      console.error(
+        "Unable to start voice recognition:",
+        err,
+      );
+    }
+  };
+
+  // ============================================================
+  // CLEAN MARKDOWN
+  // ============================================================
+
+  const cleanMarkdown = (
+    content: string,
+  ) => {
+    return content.replace(
+      /\\([*#_`])/g,
+      "$1",
+    );
+  };
+
+  // ============================================================
+  // GET AI RESPONSE
+  // ============================================================
+
+  const getAIResponse = async (
+    message: string,
+  ): Promise<ChatResponse> => {
+    try {
+      const response =
+        await api.post<ChatResponse>(
+          "/ai/chat",
+          {
+            message: message,
+          },
+        );
+
+      console.log(
+        "MindSense AI response:",
+        response.data,
+      );
+
+      console.log(
+        "AI crisis status:",
+        response.data.is_crisis,
+      );
+
+      return response.data;
+    } catch (err: any) {
+      console.error(
+        "Chat API error:",
+        err?.response?.data ||
+          err,
+      );
+
+      throw err;
+    }
+  };
+
+  // ============================================================
+  // SEND MESSAGE
+  // ============================================================
+
+  const sendMessage = async (
+    event?: FormEvent,
+  ) => {
+    event?.preventDefault();
+
+    const text =
+      input.trim();
+
+    if (
+      !text ||
+      isLoading
+    ) {
+      return;
+    }
+
+    setError("");
+
+    const userMessage: ChatMessage = {
+      id: `${Date.now()}-user`,
+      role: "user",
+      content: text,
+      timestamp: new Date(),
+    };
+
+    setMessages(
+      (previous) => [
+        ...previous,
+        userMessage,
+      ],
+    );
+
+    setInput("");
+
+    setIsLoading(true);
+
+    try {
+      const result =
+        await getAIResponse(
+          text,
+        );
+
+      const assistantMessage:
+        ChatMessage = {
+        id:
+          `${Date.now()}-assistant`,
+        role: "assistant",
+        content:
+          result.reply ||
+          "I'm here with you. Could you tell me a little more about what you're experiencing?",
+        timestamp:
+          new Date(),
       };
-
 
       setMessages(
         (previous) => [
           ...previous,
-          userMessage,
+          assistantMessage,
         ],
       );
 
+      // ========================================================
+      // CRISIS FLOW
+      // ========================================================
 
-      setInput("");
-
-      setSending(true);
-
-
-      try {
-
-        const response =
-          await api.post<ChatResponse>(
-            "/ai/chat",
-            {
-              message:
-                trimmedMessage,
-            },
-          );
-
-
-        const assistantMessage: Message = {
-          role: "assistant",
-          content:
-            response.data.reply,
-        };
-
-
-        setMessages(
-          (previous) => [
-            ...previous,
-            assistantMessage,
-          ],
+      if (
+        result.is_crisis === true
+      ) {
+        console.log(
+          "Crisis detected. Starting emergency location flow.",
         );
 
-
-        // --------------------------------------------------
-        // CRISIS FLOW
-        // --------------------------------------------------
-
-        if (
-          response.data.is_crisis === true
-        ) {
-
-          setShowEmergencyPanel(true);
-
-          setShowLocationSharing(true);
-        }
-
-      } catch (err: any) {
-
-        console.error(
-          "AI chat error:",
-          err,
+        setShowLocationSharing(
+          true,
         );
 
-
-        setError(
-          err?.response?.data?.detail ||
-            "Unable to get a response from MindSense AI.",
+        setAutoStartEmergency(
+          true,
         );
-
-      } finally {
-
-        setSending(false);
       }
-    };
+    } catch (err) {
+      console.error(
+        "Unable to get AI response:",
+        err,
+      );
 
+      const fallbackMessage:
+        ChatMessage = {
+        id:
+          `${Date.now()}-error`,
+        role: "assistant",
+        content:
+          "I'm having trouble connecting to the MindSense AI service right now. Please make sure your backend server is running and try again.",
+        timestamp:
+          new Date(),
+      };
 
-  // ==========================================================
-  // SUBMIT
-  // ==========================================================
+      setMessages(
+        (previous) => [
+          ...previous,
+          fallbackMessage,
+        ],
+      );
 
-  const handleSubmit = (
-    event: React.FormEvent<HTMLFormElement>,
-  ) => {
-
-    event.preventDefault();
-
-    sendMessage();
+      setError(
+        "Unable to connect to the AI service.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
 
+  // ============================================================
+  // QUICK PROMPT
+  // ============================================================
 
-  // ==========================================================
+  const useQuickPrompt = (
+    prompt: string,
+  ) => {
+    setInput(prompt);
+  };
+
+  // ============================================================
+  // CLEAR CHAT
+  // ============================================================
+
+  const clearChat = () => {
+    setMessages([
+      {
+        ...INITIAL_MESSAGE,
+        id:
+          `welcome-${Date.now()}`,
+        timestamp:
+          new Date(),
+      },
+    ]);
+
+    setInput("");
+
+    setError("");
+
+    setShowLocationSharing(
+      false,
+    );
+
+    setAutoStartEmergency(
+      false,
+    );
+  };
+
+  // ============================================================
+  // FORMAT TIME
+  // ============================================================
+
+  const formatTime = (
+    date: Date,
+  ) => {
+    return date.toLocaleTimeString(
+      [],
+      {
+        hour: "2-digit",
+        minute: "2-digit",
+      },
+    );
+  };
+
+  // ============================================================
   // UI
-  // ==========================================================
+  // ============================================================
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-white">
+    <div className="flex h-full min-h-screen flex-col bg-[#020617] text-white">
 
-      {/* ================================================== */}
+      {/* ====================================================== */}
       {/* HEADER */}
-      {/* ================================================== */}
+      {/* ====================================================== */}
 
-      <div className="border-b border-white/10 bg-slate-900/70 px-6 py-5">
+      <header className="border-b border-white/10 bg-[#071025]/95 px-6 py-4 backdrop-blur">
 
-        <div className="mx-auto max-w-5xl">
+        <div className="flex items-center justify-between gap-4">
 
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-400">
-            MindSense AI
-          </p>
+          <div className="flex items-center gap-3">
 
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 shadow-lg shadow-indigo-500/20">
 
-          <h1 className="mt-1 text-2xl font-bold">
-            AI Wellness Assistant
-          </h1>
+              <span className="text-xl">
+                🧠
+              </span>
 
+            </div>
 
-          <p className="mt-1 text-sm text-slate-400">
-            A supportive space to talk about how you're feeling.
-          </p>
+            <div>
 
-        </div>
+              <h1 className="text-lg font-semibold">
+                MindSense AI
+              </h1>
 
-      </div>
+              <div className="flex items-center gap-2">
 
+                <span className="h-2 w-2 rounded-full bg-green-400" />
 
-      {/* ================================================== */}
-      {/* EMERGENCY SUPPORT PANEL */}
-      {/* ================================================== */}
-
-      {showEmergencyPanel && (
-
-        <div className="border-b border-red-500/20 bg-red-950/40 px-4 py-5">
-
-          <div className="mx-auto max-w-5xl">
-
-            <div className="rounded-3xl border border-red-500/20 bg-red-500/10 p-6">
-
-              {/* ---------------------------------------- */}
-              {/* PANEL HEADER */}
-              {/* ---------------------------------------- */}
-
-              <div className="flex items-start justify-between gap-4">
-
-                <div className="flex gap-4">
-
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-500/10">
-
-                    <ShieldAlert className="h-6 w-6 text-red-400" />
-
-                  </div>
-
-
-                  <div>
-
-                    <h2 className="text-xl font-bold text-red-200">
-                      Immediate Support
-                    </h2>
-
-
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-red-100/70">
-                      Your message may indicate that you are
-                      going through a serious moment. Please
-                      consider reaching out to someone you trust
-                      right now.
-                    </p>
-
-                  </div>
-
-                </div>
-
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowEmergencyPanel(
-                      false,
-                    );
-
-                    setShowLocationSharing(
-                      false,
-                    );
-                  }}
-                  className="rounded-lg p-2 text-red-200/60 transition hover:bg-white/5 hover:text-white"
-                  aria-label="Close emergency panel"
-                  title="Close"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+                <span className="text-xs text-white/60">
+                  AI Wellness Assistant
+                </span>
 
               </div>
 
+            </div>
 
-              {/* ================================================== */}
-              {/* EMERGENCY LOCATION */}
-              {/* ================================================== */}
+          </div>
 
-              {showLocationSharing && (
+          <button
+            type="button"
+            onClick={clearChat}
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70 transition hover:bg-white/10 hover:text-white"
+          >
+            Clear Chat
+          </button>
 
-                <div className="mt-6">
+        </div>
 
-                  <LocationSharing
-                    autoStart={true}
-                    notifyContactsOnStart={true}
-                  />
+      </header>
 
-                </div>
-              )}
+      {/* ====================================================== */}
+      {/* MAIN */}
+      {/* ====================================================== */}
 
+      <main className="flex min-h-0 flex-1 flex-col">
 
-              {/* ================================================== */}
-              {/* TRUSTED CONTACTS */}
-              {/* ================================================== */}
+        {/* ==================================================== */}
+        {/* MESSAGES */}
+        {/* ==================================================== */}
 
-              {emergencyContacts.length > 0 ? (
+        <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8">
 
-                <div className="mt-6">
+          <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
 
-                  <p className="mb-4 text-sm font-medium text-red-100/80">
-                    Contact someone you trust
-                  </p>
+            {messages.map(
+              (message) => {
 
+                const isUser =
+                  message.role ===
+                  "user";
 
-                  <div className="grid gap-4 md:grid-cols-3">
+                return (
 
-                    {emergencyContacts.map(
-                      (
-                        contact,
-                      ) => (
+                  <div
+                    key={message.id}
+                    className={`flex ${
+                      isUser
+                        ? "justify-end"
+                        : "justify-start"
+                    }`}
+                  >
+
+                    <div
+                      className={`flex max-w-[85%] items-end gap-3 md:max-w-[75%] ${
+                        isUser
+                          ? "flex-row-reverse"
+                          : "flex-row"
+                      }`}
+                    >
+
+                      {/* AVATAR */}
+
+                      <div
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                          isUser
+                            ? "bg-indigo-600"
+                            : "bg-gradient-to-br from-purple-500 to-indigo-600"
+                        }`}
+                      >
+                        <span className="text-sm">
+                          {isUser
+                            ? "👤"
+                            : "🧠"}
+                        </span>
+                      </div>
+
+                      {/* MESSAGE */}
+
+                      <div>
 
                         <div
-                          key={contact.id}
-                          className="rounded-2xl border border-white/10 bg-slate-950/50 p-5"
+                          className={`rounded-2xl px-4 py-3 text-sm leading-6 shadow-lg ${
+                            isUser
+                              ? "rounded-br-md bg-indigo-600 text-white"
+                              : "rounded-bl-md border border-white/10 bg-[#111827] text-white/90"
+                          }`}
                         >
 
-                          <p className="text-lg font-semibold text-white">
-                            {contact.name}
-                          </p>
+                          {message.role ===
+                          "assistant" ? (
 
+                            <ReactMarkdown
+                              components={{
 
-                          {contact.relationship && (
+                                p: ({
+                                  children,
+                                }) => (
+                                  <p className="mb-3 last:mb-0">
+                                    {children}
+                                  </p>
+                                ),
 
-                            <p className="mt-1 text-xs text-slate-500">
-                              {contact.relationship}
-                            </p>
+                                strong: ({
+                                  children,
+                                }) => (
+                                  <strong className="font-semibold text-white">
+                                    {children}
+                                  </strong>
+                                ),
+
+                                em: ({
+                                  children,
+                                }) => (
+                                  <em className="italic text-white/90">
+                                    {children}
+                                  </em>
+                                ),
+
+                                ul: ({
+                                  children,
+                                }) => (
+                                  <ul className="mb-3 ml-5 list-disc space-y-2">
+                                    {children}
+                                  </ul>
+                                ),
+
+                                ol: ({
+                                  children,
+                                }) => (
+                                  <ol className="mb-3 ml-5 list-decimal space-y-2">
+                                    {children}
+                                  </ol>
+                                ),
+
+                                li: ({
+                                  children,
+                                }) => (
+                                  <li className="pl-1">
+                                    {children}
+                                  </li>
+                                ),
+
+                                h1: ({
+                                  children,
+                                }) => (
+                                  <h1 className="mb-3 text-lg font-semibold text-white">
+                                    {children}
+                                  </h1>
+                                ),
+
+                                h2: ({
+                                  children,
+                                }) => (
+                                  <h2 className="mb-3 text-base font-semibold text-white">
+                                    {children}
+                                  </h2>
+                                ),
+
+                                h3: ({
+                                  children,
+                                }) => (
+                                  <h3 className="mb-2 text-sm font-semibold text-white">
+                                    {children}
+                                  </h3>
+                                ),
+
+                                blockquote: ({
+                                  children,
+                                }) => (
+                                  <blockquote className="my-3 border-l-2 border-indigo-400/50 pl-3 text-white/70">
+                                    {children}
+                                  </blockquote>
+                                ),
+
+                                code: ({
+                                  children,
+                                }) => (
+                                  <code className="rounded bg-black/30 px-1.5 py-0.5 text-xs">
+                                    {children}
+                                  </code>
+                                ),
+
+                              }}
+                            >
+                              {cleanMarkdown(
+                                message.content,
+                              )}
+                            </ReactMarkdown>
+
+                          ) : (
+
+                            message.content
+
                           )}
 
-
-                          <p className="mt-2 text-sm text-slate-300">
-                            {contact.phone}
-                          </p>
-
-
-                          <div className="mt-4 flex flex-wrap gap-2">
-
-                            {/* CALL */}
-
-                            <a
-                              href={`tel:${contact.phone}`}
-                              className="flex items-center gap-2 rounded-xl bg-green-500/10 px-3 py-2 text-sm font-medium text-green-400 transition hover:bg-green-500/20"
-                            >
-
-                              <Phone className="h-4 w-4" />
-
-                              Call
-
-                            </a>
-
-
-                            {/* WHATSAPP */}
-
-                            <a
-                              href={getWhatsAppUrl(
-                                contact,
-                              )}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm font-medium text-emerald-400 transition hover:bg-emerald-500/20"
-                            >
-
-                              <MessageCircle className="h-4 w-4" />
-
-                              WhatsApp
-
-                            </a>
-
-                          </div>
-
                         </div>
-                      ),
-                    )}
+
+                        <div
+                          className={`mt-1 px-1 text-[10px] text-white/35 ${
+                            isUser
+                              ? "text-right"
+                              : "text-left"
+                          }`}
+                        >
+                          {formatTime(
+                            message.timestamp,
+                          )}
+                        </div>
+
+                      </div>
+
+                    </div>
 
                   </div>
 
-                </div>
+                );
+              },
+            )}
 
-              ) : (
+            {/* ================================================= */}
+            {/* TYPING INDICATOR */}
+            {/* ================================================= */}
 
-                /* ================================================== */
-                /* NO CONTACTS */
-                /* ================================================== */
+            {isLoading && (
 
-                <div className="mt-6 rounded-2xl border border-white/10 bg-slate-950/40 p-5">
+              <div className="flex justify-start">
 
-                  <div className="flex items-start gap-3">
+                <div className="flex items-end gap-3">
 
-                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-yellow-400" />
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-purple-500 to-indigo-600">
+                    🧠
+                  </div>
 
+                  <div className="rounded-2xl rounded-bl-md border border-white/10 bg-[#111827] px-5 py-4">
 
-                    <div>
+                    <div className="flex items-center gap-1">
 
-                      <p className="text-sm font-medium text-slate-200">
-                        No trusted emergency contacts are saved.
-                      </p>
+                      <span className="h-2 w-2 animate-bounce rounded-full bg-white/50" />
 
+                      <span
+                        className="h-2 w-2 animate-bounce rounded-full bg-white/50"
+                        style={{
+                          animationDelay:
+                            "150ms",
+                        }}
+                      />
 
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                        Add trusted contacts from your Profile
-                        page so they can be reached quickly when
-                        you need support.
-                      </p>
-
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          (window.location.href =
-                            "/profile")
-                        }
-                        className="mt-3 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold transition hover:bg-indigo-500"
-                      >
-                        Manage Contacts
-                      </button>
+                      <span
+                        className="h-2 w-2 animate-bounce rounded-full bg-white/50"
+                        style={{
+                          animationDelay:
+                            "300ms",
+                        }}
+                      />
 
                     </div>
 
                   </div>
 
                 </div>
-              )}
 
+              </div>
 
-              {/* ================================================== */}
-              {/* SAFETY GUIDANCE */}
-              {/* ================================================== */}
+            )}
 
-              <div className="mt-5 rounded-2xl border border-red-500/10 bg-red-950/30 p-4">
+            <div ref={messagesEndRef} />
 
-                <p className="text-xs leading-5 text-red-100/70">
+          </div>
 
-                  If you think you may hurt yourself or are in
-                  immediate danger, contact your local emergency
-                  service or go to the nearest emergency
-                  department. Please try not to stay alone.
+        </div>
 
-                </p>
+        {/* ==================================================== */}
+        {/* QUICK PROMPTS */}
+        {/* ==================================================== */}
 
+        {messages.length <= 1 && (
 
-                <p className="mt-2 text-xs leading-5 text-red-100/50">
+          <div className="border-t border-white/5 bg-[#020617] px-4 py-4 md:px-8">
 
-                  When emergency alerts are enabled and you have
-                  given consent, MindSense can automatically send
-                  your configured emergency contacts a safety
-                  notification with the temporary tracking link.
+            <div className="mx-auto max-w-4xl">
 
-                </p>
+              <p className="mb-3 text-xs font-medium uppercase tracking-wider text-white/40">
+                Try asking
+              </p>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+
+                {QUICK_PROMPTS.map(
+                  (prompt) => (
+
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() =>
+                        useQuickPrompt(
+                          prompt,
+                        )
+                      }
+                      className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left text-sm text-white/70 transition hover:border-indigo-500/40 hover:bg-indigo-500/10 hover:text-white"
+                    >
+                      {prompt}
+                    </button>
+
+                  ),
+                )}
 
               </div>
 
@@ -671,221 +761,190 @@ const ChatPage = () => {
 
           </div>
 
-        </div>
-      )}
+        )}
 
+        {/* ==================================================== */}
+        {/* ERROR */}
+        {/* ==================================================== */}
 
-      {/* ================================================== */}
-      {/* MESSAGES */}
-      {/* ================================================== */}
+        {error && (
 
-      <div className="flex-1 overflow-y-auto px-4 py-6">
+          <div className="px-4 pb-2 md:px-8">
 
-        <div className="mx-auto max-w-5xl space-y-5">
+            <div className="mx-auto max-w-4xl rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2">
 
-          {loadingHistory ? (
-
-            <div className="flex justify-start">
-
-              <div className="rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
-
-                <p className="text-sm text-slate-400">
-                  Loading your conversation...
-                </p>
-
-              </div>
+              <p className="text-xs text-red-300">
+                {error}
+              </p>
 
             </div>
 
-          ) : (
+          </div>
 
-            messages.map(
-              (
-                message,
-                index,
-              ) => (
+        )}
 
-                <div
-                  key={`${message.id ?? "local"}-${index}`}
-                  className={`flex ${
-                    message.role === "user"
-                      ? "justify-end"
-                      : "justify-start"
-                  }`}
-                >
+        {/* ==================================================== */}
+        {/* INPUT */}
+        {/* ==================================================== */}
 
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-5 py-4 ${
-                      message.role === "user"
-                        ? "bg-indigo-600 text-white"
-                        : "border border-white/10 bg-white/5 text-slate-200"
-                    }`}
-                  >
+        <div className="border-t border-white/10 bg-[#071025] px-4 py-4 md:px-8">
 
-                    <p className="mb-2 text-xs font-medium opacity-60">
+          <div className="mx-auto max-w-4xl">
 
-                      {message.role === "user"
-                        ? "You"
-                        : "MindSense AI"}
+            <form
+              onSubmit={sendMessage}
+              className="flex items-end gap-2 rounded-2xl border border-white/10 bg-[#0b1328] p-2 shadow-xl"
+            >
 
+              {/* VOICE BUTTON */}
+
+              <button
+                type="button"
+                onClick={toggleVoiceInput}
+                title={
+                  isListening
+                    ? "Stop listening"
+                    : "Voice input"
+                }
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
+                  isListening
+                    ? "bg-red-500 text-white"
+                    : "bg-white/5 text-white/60 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                {isListening
+                  ? "⏹"
+                  : "🎤"}
+              </button>
+
+              {/* TEXT INPUT */}
+
+              <textarea
+                value={input}
+                onChange={(event) =>
+                  setInput(
+                    event.target.value,
+                  )
+                }
+                onKeyDown={(event) => {
+
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey
+                  ) {
+
+                    event.preventDefault();
+
+                    void sendMessage();
+                  }
+
+                }}
+                placeholder="Tell MindSense how you're feeling..."
+                rows={1}
+                disabled={isLoading}
+                className="max-h-32 min-h-[44px] flex-1 resize-none bg-transparent px-3 py-3 text-sm text-white outline-none placeholder:text-white/30 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+
+              {/* SEND BUTTON */}
+
+              <button
+                type="submit"
+                disabled={
+                  !input.trim() ||
+                  isLoading
+                }
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-lg transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                title="Send message"
+              >
+                ➤
+              </button>
+
+            </form>
+
+            <div className="mt-2 flex items-center justify-between px-1">
+
+              <p className="text-[10px] text-white/30">
+                MindSense AI provides wellness
+                support, not medical diagnosis.
+              </p>
+
+              <span className="hidden text-[10px] text-white/30 sm:block">
+                Enter to send • Shift + Enter for new line
+              </span>
+
+            </div>
+
+            {/* ================================================= */}
+            {/* EMERGENCY LOCATION */}
+            {/* ================================================= */}
+
+            <div className="mt-4">
+
+              <button
+                type="button"
+                onClick={() =>
+                  setShowLocationSharing(
+                    (previous) =>
+                      !previous,
+                  )
+                }
+                className="flex w-full items-center justify-between rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-left transition hover:bg-red-500/10"
+              >
+
+                <div className="flex items-center gap-3">
+
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-red-500/10">
+                    📍
+                  </div>
+
+                  <div>
+
+                    <p className="text-sm font-medium text-red-200">
+                      Emergency Location Sharing
                     </p>
 
-
-                    {message.role === "assistant" ? (
-
-                      <div className="prose prose-invert max-w-none text-sm leading-7">
-
-                        <ReactMarkdown>
-                          {message.content}
-                        </ReactMarkdown>
-
-                      </div>
-
-                    ) : (
-
-                      <p className="whitespace-pre-wrap text-sm leading-7">
-                        {message.content}
-                      </p>
-
-                    )}
+                    <p className="text-xs text-white/40">
+                      Temporarily share your location
+                      when you need help.
+                    </p>
 
                   </div>
 
                 </div>
-              ),
-            )
-          )}
 
+                <span className="text-white/40">
+                  {showLocationSharing
+                    ? "▲"
+                    : "▼"}
+                </span>
 
-          {/* ================================================== */}
-          {/* AI TYPING */}
-          {/* ================================================== */}
+              </button>
 
-          {sending && (
+              {showLocationSharing && (
 
-            <div className="flex justify-start">
+                <div className="mt-3">
 
-              <div className="rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
-
-                <div className="flex items-center gap-2">
-
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-400" />
-
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-400 [animation-delay:150ms]" />
-
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-indigo-400 [animation-delay:300ms]" />
+                  <LocationSharing
+                    autoStart={
+                      autoStartEmergency
+                    }
+                    notifyContactsOnStart={
+                      autoStartEmergency
+                    }
+                  />
 
                 </div>
 
-
-                <p className="mt-2 text-xs text-slate-500">
-                  MindSense AI is thinking...
-                </p>
-
-              </div>
+              )}
 
             </div>
-          )}
-
-
-          <div ref={messagesEndRef} />
-
-        </div>
-
-      </div>
-
-
-      {/* ================================================== */}
-      {/* ERROR */}
-      {/* ================================================== */}
-
-      {error && (
-
-        <div className="px-4">
-
-          <div className="mx-auto max-w-5xl rounded-xl bg-red-500/10 p-3 text-sm text-red-400">
-
-            {error}
 
           </div>
 
         </div>
-      )}
 
-
-      {/* ================================================== */}
-      {/* INPUT */}
-      {/* ================================================== */}
-
-      <div className="border-t border-white/10 bg-slate-900/80 p-4">
-
-        <form
-          onSubmit={handleSubmit}
-          className="mx-auto flex max-w-5xl items-center gap-3"
-        >
-
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-
-            <input
-              value={input}
-              onChange={(event) =>
-                setInput(
-                  event.target.value,
-                )
-              }
-              placeholder="How are you feeling today?"
-              disabled={
-                sending ||
-                loadingHistory
-              }
-              className="h-12 min-w-0 flex-1 rounded-xl border border-white/10 bg-slate-950 px-4 text-white outline-none placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
-            />
-
-
-            <VoiceInput
-              onTranscript={
-                handleVoiceTranscript
-              }
-              disabled={
-                sending ||
-                loadingHistory
-              }
-            />
-
-          </div>
-
-
-          <button
-            type="submit"
-            disabled={
-              sending ||
-              loadingHistory ||
-              !input.trim()
-            }
-            className="h-12 rounded-xl bg-indigo-600 px-6 font-semibold transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-
-            {sending
-              ? "Sending..."
-              : "Send"}
-
-          </button>
-
-        </form>
-
-
-        <p className="mx-auto mt-3 max-w-5xl text-center text-xs text-slate-600">
-
-          MindSense AI provides supportive wellness
-          information and does not provide medical diagnoses.
-
-        </p>
-
-      </div>
+      </main>
 
     </div>
   );
-};
-
-
-export default ChatPage;
+}

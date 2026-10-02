@@ -28,7 +28,7 @@ def submit_exercise(
 ):
     return save_exercise(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         data=data,
     )
 
@@ -43,5 +43,5 @@ def exercise_history(
 ):
     return get_exercise_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )

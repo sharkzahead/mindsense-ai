@@ -24,5 +24,5 @@ def history(
 ):
     return get_chat_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )

@@ -1,3 +1,4 @@
+
 import api from "@/services/api/api";
 
 export interface RegisterRequest {
@@ -25,7 +26,10 @@ export interface LoginResponse {
 export const register = async (
   data: RegisterRequest,
 ): Promise<RegisterResponse> => {
-  const response = await api.post("/auth/register", data);
+  const response = await api.post(
+    "/auth/register",
+    data,
+  );
 
   return response.data;
 };
@@ -35,17 +39,42 @@ export const login = async (
 ): Promise<LoginResponse> => {
   const formData = new URLSearchParams();
 
-  formData.append("username", data.email);
-  formData.append("password", data.password);
+  formData.append(
+    "username",
+    data.email,
+  );
 
-  const response = await api.post(
+  formData.append(
+    "password",
+    data.password,
+  );
+
+  const response = await api.post<LoginResponse>(
     "/auth/login",
     formData,
     {
       headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
+        "Content-Type":
+          "application/x-www-form-urlencoded",
       },
     },
+  );
+
+  // ========================================================
+  // SAVE ACCESS TOKEN
+  // ========================================================
+
+  const accessToken =
+    response.data.access_token;
+
+  localStorage.setItem(
+    "accesstoken",
+    accessToken,
+  );
+
+  console.log(
+    "Access token saved:",
+    accessToken ? "YES" : "NO",
   );
 
   return response.data;

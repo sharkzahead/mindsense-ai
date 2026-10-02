@@ -18,17 +18,36 @@ def calculate_sleep_score(hours: int) -> int:
 def get_recommendation(score: int) -> str:
     if score == 100:
         return "Excellent sleep. Keep maintaining your routine."
+
     elif score == 80:
         return "Good sleep. Try to maintain a consistent sleep schedule."
+
     elif score == 60:
-        return "Your sleep duration is below the recommended range. Aim for 7–9 hours."
+        return (
+            "Your sleep duration is below the recommended range. "
+            "Aim for 7–9 hours."
+        )
+
     else:
-        return "Poor sleep pattern detected. Consider improving your sleep routine and consult a healthcare professional if it persists."
+        return (
+            "Poor sleep pattern detected. Consider improving your "
+            "sleep routine and consult a healthcare professional "
+            "if it persists."
+        )
 
 
-def save_sleep(db: Session, user_id: int, data: SleepCreate):
-    score = calculate_sleep_score(data.sleep_hours)
-    recommendation = get_recommendation(score)
+def save_sleep(
+    db: Session,
+    user_id: int,
+    data: SleepCreate,
+):
+    score = calculate_sleep_score(
+        data.sleep_hours
+    )
+
+    recommendation = get_recommendation(
+        score
+    )
 
     assessment = SleepAssessment(
         user_id=user_id,
@@ -47,10 +66,17 @@ def save_sleep(db: Session, user_id: int, data: SleepCreate):
     return assessment
 
 
-def get_sleep_history(db: Session, user_id: int):
+def get_sleep_history(
+    db: Session,
+    user_id: int,
+):
     return (
         db.query(SleepAssessment)
-        .filter(SleepAssessment.user_id == user_id)
-        .order_by(SleepAssessment.id.desc())
+        .filter(
+            SleepAssessment.user_id == user_id
+        )
+        .order_by(
+            SleepAssessment.id.desc()
+        )
         .all()
     )

@@ -52,7 +52,7 @@ async def analyze_emotion(
         emotions = result["all_emotions"]
 
         record = EmotionAssessment(
-            user_id=current_user["user_id"],
+            user_id=current_user.id,
             emotion=result["emotion"],
             confidence=result["confidence"],
             angry=emotions.get("angry"),
@@ -101,7 +101,7 @@ def emotion_history(
         db.query(EmotionAssessment)
         .filter(
             EmotionAssessment.user_id
-            == current_user["user_id"]
+            == current_user.id
         )
         .order_by(EmotionAssessment.id.desc())
         .all()

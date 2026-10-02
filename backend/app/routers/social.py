@@ -25,7 +25,7 @@ def submit_social(
 ):
     return save_social(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         data=data,
     )
 
@@ -40,5 +40,5 @@ def social_history(
 ):
     return get_social_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )

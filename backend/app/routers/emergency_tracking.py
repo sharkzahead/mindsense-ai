@@ -1,23 +1,15 @@
 from datetime import datetime, timedelta, timezone
 import secrets
 
-from fastapi import (
-    APIRouter,
-    Depends,
-    HTTPException,
-)
-
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.database.connection import get_db
-
 from app.config.settings import settings
 
-from app.models.emergency_tracking import (
-    EmergencyTrackingSession,
-)
+from app.models.emergency_tracking import EmergencyTrackingSession
 
 from app.services.emergency_notification_service import (
     notify_emergency_contacts,
@@ -91,80 +83,41 @@ class TrackingLocationResponse(BaseModel):
 # HELPER FUNCTIONS
 # ============================================================
 
-def get_user_id(
-    current_user: dict,
-) -> int:
-    """
-    Extract the authenticated user's ID.
-    """
-
-    if not isinstance(current_user, dict):
+def get_user_id(current_user) -> int:
+    if current_user is None:
         raise HTTPException(
             status_code=401,
             detail="Invalid authenticated user.",
         )
 
-    user_id = current_user.get(
-        "user_id"
-    )
-
-    # Some authentication implementations may
-    # use "id" instead.
-    if user_id is None:
-        user_id = current_user.get(
-            "id"
-        )
-
-    # Final fallback for JWT payloads using "sub".
-    if user_id is None:
-        user_id = current_user.get(
-            "sub"
-        )
-
-    if user_id is None:
-        raise HTTPException(
-            status_code=401,
-            detail="User ID not found.",
-        )
-
     try:
-        return int(user_id)
+        return int(current_user.id)
 
-    except (
-        TypeError,
-        ValueError,
-    ):
+    except (TypeError, ValueError, AttributeError):
         raise HTTPException(
             status_code=401,
             detail="Invalid user ID.",
         )
 
 
-def make_tracking_url(
-    token: str,
-) -> str:
+def make_tracking_url(token: str) -> str:
     """
     Build the temporary public tracking URL.
     """
 
-    return (
-        f"{FRONTEND_BASE_URL}"
-        f"/emergency/{token}"
-    )
+    return f"{FRONTEND_BASE_URL}/emergency/{token}"
 
 
 def is_tracking_expired(
-    session: EmergencyTrackingSession,
+    tracking_session: EmergencyTrackingSession,
 ) -> bool:
     """
     Check whether a tracking session has expired.
     """
 
-    now = datetime.now(
-        timezone.utc
-    )
+    now = datetime.now(timezone.utc)
 
-    expires_at = session.expires_at
+    expires_at = tracking_session.expires_at
 
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(
@@ -190,27 +143,20 @@ def start_tracking(
     """
     Start a new emergency location tracking session.
 
-    The old active session is deactivated first.
+    Any previous active session for the user is stopped.
 
-    If requested by the frontend and emergency alerts are
-    enabled both globally and for the user, trusted contacts
-    are notified after the tracking session is created.
+    If notification is requested and both the global and
+    user-level emergency settings are enabled, emergency
+    contacts are notified.
     """
 
-    user_id = get_user_id(
-        current_user
-    )
-
-    # ========================================================
-    # DIAGNOSTIC
-    # ========================================================
+    user_id = get_user_id(current_user)
 
     print(
         "START TRACKING REQUEST:",
         {
             "user_id": user_id,
-            "notify_contacts":
-                request.notify_contacts,
+            "notify_contacts": request.notify_contacts,
         },
     )
 
@@ -219,12 +165,9 @@ def start_tracking(
     # ========================================================
 
     old_sessions = (
-        db.query(
-            EmergencyTrackingSession
-        )
+        db.query(EmergencyTrackingSession)
         .filter(
-            EmergencyTrackingSession.user_id
-            == user_id,
+            EmergencyTrackingSession.user_id == user_id,
             EmergencyTrackingSession.active.is_(True),
         )
         .all()
@@ -240,46 +183,33 @@ def start_tracking(
         )
 
     # ========================================================
-    # CREATE NEW SESSION
+    # CREATE NEW TRACKING SESSION
     # ========================================================
 
-    token = secrets.token_urlsafe(
-        32
+    token = secrets.token_urlsafe(32)
+
+    now = datetime.now(timezone.utc)
+
+    expires_at = now + timedelta(
+        minutes=TRACKING_MINUTES
     )
 
-    now = datetime.now(
-        timezone.utc
+    tracking_session = EmergencyTrackingSession(
+        user_id=user_id,
+        token=token,
+        latitude=None,
+        longitude=None,
+        active=True,
+        expires_at=expires_at,
+        created_at=now,
+        updated_at=now,
     )
 
-    expires_at = (
-        now
-        + timedelta(
-            minutes=TRACKING_MINUTES
-        )
-    )
-
-    tracking_session = (
-        EmergencyTrackingSession(
-            user_id=user_id,
-            token=token,
-            latitude=None,
-            longitude=None,
-            active=True,
-            expires_at=expires_at,
-            created_at=now,
-            updated_at=now,
-        )
-    )
-
-    db.add(
-        tracking_session
-    )
+    db.add(tracking_session)
 
     db.commit()
 
-    db.refresh(
-        tracking_session
-    )
+    db.refresh(tracking_session)
 
     tracking_url = make_tracking_url(
         tracking_session.token
@@ -288,19 +218,15 @@ def start_tracking(
     print(
         "Emergency tracking session created:",
         {
-            "session_id":
-                tracking_session.id,
-            "user_id":
-                user_id,
-            "tracking_url":
-                tracking_url,
-            "expires_at":
-                tracking_session.expires_at,
+            "session_id": tracking_session.id,
+            "user_id": user_id,
+            "tracking_url": tracking_url,
+            "expires_at": tracking_session.expires_at,
         },
     )
 
     # ========================================================
-    # LOAD EMERGENCY SETTINGS
+    # LOAD USER EMERGENCY SETTINGS
     # ========================================================
 
     try:
@@ -310,12 +236,9 @@ def start_tracking(
         )
 
         emergency_settings = (
-            db.query(
-                EmergencySettings
-            )
+            db.query(EmergencySettings)
             .filter(
-                EmergencySettings.user_id
-                == user_id
+                EmergencySettings.user_id == user_id
             )
             .first()
         )
@@ -343,10 +266,6 @@ def start_tracking(
         )
     )
 
-    # ========================================================
-    # NOTIFICATION DIAGNOSTIC
-    # ========================================================
-
     print(
         "EMERGENCY NOTIFICATION SETTINGS:",
         {
@@ -360,7 +279,7 @@ def start_tracking(
     )
 
     # ========================================================
-    # NOTIFY CONTACTS
+    # NOTIFY EMERGENCY CONTACTS
     # ========================================================
 
     if (
@@ -423,33 +342,26 @@ def start_tracking(
 # UPDATE LOCATION
 # ============================================================
 
-@router.post(
-    "/update",
-)
+@router.post("/update")
 def update_location(
     request: LocationUpdateRequest,
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
     """
-    Update the latest active tracking session.
+    Update the latest active emergency tracking session.
     """
 
-    user_id = get_user_id(
-        current_user
-    )
+    user_id = get_user_id(current_user)
 
     # ========================================================
     # FIND ACTIVE SESSION
     # ========================================================
 
-    session = (
-        db.query(
-            EmergencyTrackingSession
-        )
+    tracking_session = (
+        db.query(EmergencyTrackingSession)
         .filter(
-            EmergencyTrackingSession.user_id
-            == user_id,
+            EmergencyTrackingSession.user_id == user_id,
             EmergencyTrackingSession.active.is_(True),
         )
         .order_by(
@@ -462,7 +374,7 @@ def update_location(
     # NO ACTIVE SESSION
     # ========================================================
 
-    if not session:
+    if not tracking_session:
 
         raise HTTPException(
             status_code=404,
@@ -473,20 +385,20 @@ def update_location(
         )
 
     # ========================================================
-    # EXPIRED SESSION
+    # CHECK EXPIRATION
     # ========================================================
 
     if is_tracking_expired(
-        session
+        tracking_session
     ):
 
-        session.active = False
+        tracking_session.active = False
 
         db.commit()
 
         print(
             "Emergency tracking session expired:",
-            session.id,
+            tracking_session.id,
         )
 
         raise HTTPException(
@@ -501,37 +413,28 @@ def update_location(
     # SAVE LOCATION
     # ========================================================
 
-    session.latitude = (
-        request.latitude
-    )
+    tracking_session.latitude = request.latitude
+    tracking_session.longitude = request.longitude
 
-    session.longitude = (
-        request.longitude
-    )
-
-    session.updated_at = (
-        datetime.now(
-            timezone.utc
-        )
+    tracking_session.updated_at = (
+        datetime.now(timezone.utc)
     )
 
     db.commit()
 
-    db.refresh(
-        session
-    )
+    db.refresh(tracking_session)
 
     print(
         "Emergency location updated:",
         {
             "session_id":
-                session.id,
+                tracking_session.id,
             "latitude":
-                session.latitude,
+                tracking_session.latitude,
             "longitude":
-                session.longitude,
+                tracking_session.longitude,
             "updated_at":
-                session.updated_at,
+                tracking_session.updated_at,
         },
     )
 
@@ -539,13 +442,13 @@ def update_location(
         "message":
             "Emergency location updated successfully.",
         "session_id":
-            session.id,
+            tracking_session.id,
         "latitude":
-            session.latitude,
+            tracking_session.latitude,
         "longitude":
-            session.longitude,
+            tracking_session.longitude,
         "updated_at":
-            session.updated_at,
+            tracking_session.updated_at,
     }
 
 
@@ -553,28 +456,21 @@ def update_location(
 # STOP TRACKING
 # ============================================================
 
-@router.post(
-    "/stop",
-)
+@router.post("/stop")
 def stop_tracking(
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
     """
-    Stop the latest active tracking session.
+    Stop the latest active emergency tracking session.
     """
 
-    user_id = get_user_id(
-        current_user
-    )
+    user_id = get_user_id(current_user)
 
-    session = (
-        db.query(
-            EmergencyTrackingSession
-        )
+    tracking_session = (
+        db.query(EmergencyTrackingSession)
         .filter(
-            EmergencyTrackingSession.user_id
-            == user_id,
+            EmergencyTrackingSession.user_id == user_id,
             EmergencyTrackingSession.active.is_(True),
         )
         .order_by(
@@ -587,7 +483,7 @@ def stop_tracking(
     # NO ACTIVE SESSION
     # ========================================================
 
-    if not session:
+    if not tracking_session:
 
         return {
             "message":
@@ -598,7 +494,7 @@ def stop_tracking(
     # STOP SESSION
     # ========================================================
 
-    session.active = False
+    tracking_session.active = False
 
     db.commit()
 
@@ -606,7 +502,7 @@ def stop_tracking(
         "Emergency tracking stopped:",
         {
             "session_id":
-                session.id,
+                tracking_session.id,
             "user_id":
                 user_id,
         },
@@ -616,7 +512,7 @@ def stop_tracking(
         "message":
             "Emergency tracking stopped.",
         "session_id":
-            session.id,
+            tracking_session.id,
     }
 
 
@@ -633,19 +529,20 @@ def get_tracking_location(
     db: Session = Depends(get_db),
 ):
     """
-    Public endpoint used by the trusted contact.
+    Public endpoint used by a trusted emergency contact.
 
     The temporary tracking token provides access to the
-    location information.
+    latest emergency location.
     """
 
-    session = (
-        db.query(
-            EmergencyTrackingSession
-        )
+    # ========================================================
+    # FIND SESSION BY TOKEN
+    # ========================================================
+
+    tracking_session = (
+        db.query(EmergencyTrackingSession)
         .filter(
-            EmergencyTrackingSession.token
-            == token
+            EmergencyTrackingSession.token == token
         )
         .first()
     )
@@ -654,7 +551,7 @@ def get_tracking_location(
     # TOKEN NOT FOUND
     # ========================================================
 
-    if not session:
+    if not tracking_session:
 
         raise HTTPException(
             status_code=404,
@@ -662,35 +559,35 @@ def get_tracking_location(
         )
 
     # ========================================================
-    # EXPIRED SESSION
+    # CHECK EXPIRATION
     # ========================================================
 
     if is_tracking_expired(
-        session
+        tracking_session
     ):
 
-        if session.active:
+        if tracking_session.active:
 
-            session.active = False
+            tracking_session.active = False
 
             db.commit()
 
         return TrackingLocationResponse(
             active=False,
-            latitude=session.latitude,
-            longitude=session.longitude,
-            expires_at=session.expires_at,
-            updated_at=session.updated_at,
+            latitude=tracking_session.latitude,
+            longitude=tracking_session.longitude,
+            expires_at=tracking_session.expires_at,
+            updated_at=tracking_session.updated_at,
         )
 
     # ========================================================
-    # RETURN LOCATION
+    # RETURN CURRENT LOCATION
     # ========================================================
 
     return TrackingLocationResponse(
-        active=session.active,
-        latitude=session.latitude,
-        longitude=session.longitude,
-        expires_at=session.expires_at,
-        updated_at=session.updated_at,
+        active=tracking_session.active,
+        latitude=tracking_session.latitude,
+        longitude=tracking_session.longitude,
+        expires_at=tracking_session.expires_at,
+        updated_at=tracking_session.updated_at,
     )

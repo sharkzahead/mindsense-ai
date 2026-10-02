@@ -31,7 +31,7 @@ def get_dashboard(
 ):
     return dashboard(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )
 
 
@@ -45,5 +45,5 @@ def dashboard_history(
 ):
     return get_dashboard_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )

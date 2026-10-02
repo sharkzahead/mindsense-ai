@@ -1,39 +1,56 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import get_current_user
 from app.database.connection import get_db
+from app.auth.dependencies import get_current_user
+from app.models.user import User
 
-from app.schemas.ai import (
-    ChatRequest,
-    ChatResponse,
+from app.services.multimodal_service import (
+    generate_multimodal_response
 )
-
-from app.ai.chatbot import chat
 
 
 router = APIRouter(
     prefix="/ai",
-    tags=["AI Assistant"],
+    tags=["AI"]
 )
 
 
-@router.post(
-    "/chat",
-    response_model=ChatResponse,
-)
+# ============================================================
+# REQUEST MODEL
+# ============================================================
+
+class ChatRequest(BaseModel):
+    message: str
+
+
+# ============================================================
+# CHAT WITH AI
+# ============================================================
+
+@router.post("/chat")
 def chat_with_ai(
-    data: ChatRequest,
+    request: ChatRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    result = chat(
+
+    # Make sure user is active
+    if not current_user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="User account is inactive",
+        )
+
+    # Get logged-in user's database ID
+    user_id = current_user.id
+
+    # Generate personalized response
+    result = generate_multimodal_response(
         db=db,
-        user_id=current_user["user_id"],
-        message=data.message,
+        user_id=user_id,
+        text=request.message,
     )
 
-    return ChatResponse(
-        reply=result["reply"],
-        is_crisis=result["is_crisis"],
-    )
+    return result

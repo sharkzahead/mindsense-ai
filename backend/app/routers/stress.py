@@ -25,7 +25,7 @@ def submit_stress(
 ):
     return save_stress(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         data=data,
     )
 
@@ -37,5 +37,5 @@ def stress_history(
 ):
     return get_stress_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )

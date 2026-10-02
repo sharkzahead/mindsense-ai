@@ -25,7 +25,7 @@ def submit_sleep(
 ):
     return save_sleep(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         data=data,
     )
 
@@ -37,5 +37,5 @@ def sleep_history(
 ):
     return get_sleep_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )

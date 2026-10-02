@@ -1,47 +1,86 @@
 import { useState } from "react";
+
 import {
   Loader2,
   Sparkles,
   Brain,
   MessageSquare,
   Camera,
+  Moon,
+  Flame,
+  Activity,
+  Users,
+  ClipboardCheck,
 } from "lucide-react";
 
 import ReactMarkdown from "react-markdown";
+
 import api from "@/services/api/api";
+
 
 interface MultimodalResponse {
   response: string;
+
   sentiment: string;
   sentiment_confidence: number | null;
+
   facial_emotion: string | null;
   facial_confidence: number | null;
+
+  sleep_hours: number | null;
+  sleep_score: number | null;
+
+  stress_level: number | null;
+  stress_category: string | null;
+
+  phq9_score: number | null;
+  phq9_severity: string | null;
+
+  gad7_score: number | null;
+  gad7_severity: string | null;
+
+  exercise_score: number | null;
+  social_score: number | null;
 }
 
+
 const MultimodalAnalysis = () => {
+
   const [text, setText] = useState("");
 
   const [result, setResult] =
     useState<MultimodalResponse | null>(null);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] =
+    useState(false);
 
-  const [error, setError] = useState("");
+  const [error, setError] =
+    useState("");
+
+
+  // ==========================================================
+  // ANALYZE
+  // ==========================================================
 
   const analyze = async () => {
+
     setError("");
+
     setResult(null);
 
     if (!text.trim()) {
+
       setError(
         "Please enter a message before starting the analysis.",
       );
+
       return;
     }
 
     setLoading(true);
 
     try {
+
       const response =
         await api.post<MultimodalResponse>(
           "/multimodal/analyze",
@@ -51,7 +90,9 @@ const MultimodalAnalysis = () => {
         );
 
       setResult(response.data);
+
     } catch (err) {
+
       console.error(
         "Multimodal analysis error:",
         err,
@@ -60,22 +101,83 @@ const MultimodalAnalysis = () => {
       setError(
         "Unable to complete the multimodal analysis. Please make sure the backend is running and you are logged in.",
       );
+
     } finally {
+
       setLoading(false);
+
     }
   };
 
+
+  // ==========================================================
+  // SIGNAL CARD
+  // ==========================================================
+
+  const SignalCard = ({
+    icon,
+    title,
+    value,
+    subtitle,
+  }: {
+    icon: React.ReactNode;
+    title: string;
+    value: string;
+    subtitle?: string;
+  }) => {
+
+    return (
+      <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-5">
+
+        <div className="flex items-center gap-3">
+
+          <div className="rounded-xl bg-indigo-500/10 p-2">
+
+            {icon}
+
+          </div>
+
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+            {title}
+          </p>
+
+        </div>
+
+        <p className="mt-4 text-xl font-bold capitalize text-white">
+          {value}
+        </p>
+
+        {subtitle && (
+          <p className="mt-1 text-xs text-slate-500">
+            {subtitle}
+          </p>
+        )}
+
+      </div>
+    );
+  };
+
+
   return (
+
     <section className="rounded-3xl border border-white/10 bg-white/5 p-6">
-      {/* Header */}
+
+      {/* ================================================== */}
+      {/* HEADER */}
+      {/* ================================================== */}
 
       <div className="mb-6">
+
         <div className="flex items-center gap-3">
+
           <div className="rounded-xl bg-indigo-500/10 p-3">
+
             <Sparkles className="h-6 w-6 text-indigo-300" />
+
           </div>
 
           <div>
+
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-indigo-400">
               AI Analysis
             </p>
@@ -83,20 +185,29 @@ const MultimodalAnalysis = () => {
             <h2 className="text-2xl font-semibold text-white">
               Multimodal Wellness Analysis
             </h2>
+
           </div>
+
         </div>
 
         <p className="mt-4 text-sm leading-6 text-slate-400">
-          MindSense AI uses your message together with available
-          wellness information and recent visible facial-expression
-          data to generate personalized supportive feedback.
+          MindSense AI combines your current message with
+          available wellness information such as sleep,
+          stress, questionnaires, exercise, social wellness,
+          sentiment, and recent facial-expression estimates.
         </p>
+
       </div>
 
-      {/* Signals */}
+
+      {/* ================================================== */}
+      {/* SIGNAL TYPES */}
+      {/* ================================================== */}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
+
         <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
+
           <MessageSquare className="h-5 w-5 text-indigo-300" />
 
           <p className="mt-3 text-sm font-medium text-white">
@@ -104,11 +215,14 @@ const MultimodalAnalysis = () => {
           </p>
 
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            Current message analyzed for sentiment.
+            Current message and sentiment.
           </p>
+
         </div>
 
+
         <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
+
           <Camera className="h-5 w-5 text-indigo-300" />
 
           <p className="mt-3 text-sm font-medium text-white">
@@ -116,11 +230,14 @@ const MultimodalAnalysis = () => {
           </p>
 
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            Uses the latest available webcam analysis.
+            Latest available visible-expression estimate.
           </p>
+
         </div>
 
+
         <div className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
+
           <Brain className="h-5 w-5 text-indigo-300" />
 
           <p className="mt-3 text-sm font-medium text-white">
@@ -128,12 +245,17 @@ const MultimodalAnalysis = () => {
           </p>
 
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            Uses your latest available assessments.
+            Sleep, stress, questionnaires and lifestyle data.
           </p>
+
         </div>
+
       </div>
 
-      {/* Input */}
+
+      {/* ================================================== */}
+      {/* INPUT */}
+      {/* ================================================== */}
 
       <label
         htmlFor="multimodal-message"
@@ -158,7 +280,10 @@ const MultimodalAnalysis = () => {
         {text.length}/5000
       </div>
 
-      {/* Analyze Button */}
+
+      {/* ================================================== */}
+      {/* BUTTON */}
+      {/* ================================================== */}
 
       <button
         type="button"
@@ -166,116 +291,240 @@ const MultimodalAnalysis = () => {
         disabled={loading}
         className="mt-5 flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
       >
+
         {loading ? (
+
           <>
             <Loader2 className="h-5 w-5 animate-spin" />
             Analyzing...
           </>
+
         ) : (
+
           <>
             <Sparkles className="h-5 w-5" />
             Analyze My Wellness
           </>
+
         )}
+
       </button>
 
-      {/* Error */}
+
+      {/* ================================================== */}
+      {/* ERROR */}
+      {/* ================================================== */}
 
       {error && (
+
         <div className="mt-5 rounded-2xl border border-red-500/20 bg-red-500/10 p-4 text-sm leading-6 text-red-300">
           {error}
         </div>
+
       )}
 
-      {/* Result */}
+
+      {/* ================================================== */}
+      {/* RESULT */}
+      {/* ================================================== */}
 
       {result && (
+
         <div className="mt-8 space-y-5">
 
-          {/* Signal cards */}
+          {/* ============================================== */}
+          {/* WELLNESS SIGNALS */}
+          {/* ============================================== */}
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div>
 
-            {/* Sentiment */}
+            <h3 className="mb-4 text-lg font-semibold text-white">
+              Your Wellness Signals
+            </h3>
 
-            <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">
-                Text Sentiment
-              </p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <h3 className="text-2xl font-bold capitalize text-white">
-                  {result.sentiment}
-                </h3>
+              <SignalCard
+                icon={
+                  <MessageSquare className="h-5 w-5 text-indigo-300" />
+                }
+                title="Sentiment"
+                value={result.sentiment}
+                subtitle={
+                  result.sentiment_confidence !== null
+                    ? `${result.sentiment_confidence.toFixed(1)}% confidence`
+                    : undefined
+                }
+              />
 
-                {result.sentiment_confidence !== null && (
-                  <span className="rounded-full bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
-                    {result.sentiment_confidence.toFixed(2)}%
-                  </span>
-                )}
-              </div>
+
+              <SignalCard
+                icon={
+                  <Camera className="h-5 w-5 text-indigo-300" />
+                }
+                title="Expression"
+                value={
+                  result.facial_emotion ||
+                  "Not available"
+                }
+                subtitle={
+                  result.facial_confidence !== null
+                    ? `${result.facial_confidence.toFixed(1)}% confidence`
+                    : undefined
+                }
+              />
+
+
+              <SignalCard
+                icon={
+                  <Moon className="h-5 w-5 text-indigo-300" />
+                }
+                title="Sleep"
+                value={
+                  result.sleep_hours !== null
+                    ? `${result.sleep_hours} hours`
+                    : "Not available"
+                }
+                subtitle={
+                  result.sleep_score !== null
+                    ? `Sleep score: ${result.sleep_score}`
+                    : undefined
+                }
+              />
+
+
+              <SignalCard
+                icon={
+                  <Flame className="h-5 w-5 text-indigo-300" />
+                }
+                title="Stress"
+                value={
+                  result.stress_category ||
+                  "Not available"
+                }
+                subtitle={
+                  result.stress_level !== null
+                    ? `Level: ${result.stress_level}`
+                    : undefined
+                }
+              />
+
+
+              <SignalCard
+                icon={
+                  <ClipboardCheck className="h-5 w-5 text-indigo-300" />
+                }
+                title="PHQ-9"
+                value={
+                  result.phq9_score !== null
+                    ? `${result.phq9_score}`
+                    : "Not available"
+                }
+                subtitle={
+                  result.phq9_severity ||
+                  undefined
+                }
+              />
+
+
+              <SignalCard
+                icon={
+                  <Brain className="h-5 w-5 text-indigo-300" />
+                }
+                title="GAD-7"
+                value={
+                  result.gad7_score !== null
+                    ? `${result.gad7_score}`
+                    : "Not available"
+                }
+                subtitle={
+                  result.gad7_severity ||
+                  undefined
+                }
+              />
+
+
+              <SignalCard
+                icon={
+                  <Activity className="h-5 w-5 text-indigo-300" />
+                }
+                title="Exercise"
+                value={
+                  result.exercise_score !== null
+                    ? `${result.exercise_score}`
+                    : "Not available"
+                }
+              />
+
+
+              <SignalCard
+                icon={
+                  <Users className="h-5 w-5 text-indigo-300" />
+                }
+                title="Social Wellness"
+                value={
+                  result.social_score !== null
+                    ? `${result.social_score}`
+                    : "Not available"
+                }
+              />
+
             </div>
 
-            {/* Facial expression */}
-
-            <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.15em] text-slate-500">
-                Recent Facial Expression
-              </p>
-
-              {result.facial_emotion ? (
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <h3 className="text-2xl font-bold capitalize text-white">
-                    {result.facial_emotion}
-                  </h3>
-
-                  {result.facial_confidence !== null && (
-                    <span className="rounded-full bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
-                      {result.facial_confidence.toFixed(2)}%
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <p className="mt-2 text-sm text-slate-500">
-                  No recent facial-expression analysis is available.
-                </p>
-              )}
-            </div>
           </div>
 
-          {/* Gemini response */}
+
+          {/* ============================================== */}
+          {/* GEMINI RESPONSE */}
+          {/* ============================================== */}
 
           <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-6">
+
             <div className="flex items-center gap-3">
+
               <Sparkles className="h-5 w-5 text-indigo-300" />
 
               <h3 className="text-lg font-semibold text-white">
                 MindSense AI Support
               </h3>
+
             </div>
 
             <div className="prose prose-invert mt-5 max-w-none prose-p:text-slate-300 prose-headings:text-white prose-strong:text-white prose-li:text-slate-300">
+
               <ReactMarkdown>
                 {result.response}
               </ReactMarkdown>
+
             </div>
+
           </div>
 
-          {/* Disclaimer */}
+
+          {/* ============================================== */}
+          {/* DISCLAIMER */}
+          {/* ============================================== */}
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+
             <p className="text-xs leading-5 text-slate-500">
-              This analysis combines several informational
-              signals. Facial-expression and sentiment estimates
-              may be imperfect and should not be interpreted as
-              a diagnosis of depression, anxiety, stress, or any
-              other mental-health condition.
+              This analysis combines informational wellness
+              signals. Sentiment and facial-expression estimates
+              may be imperfect. PHQ-9 and GAD-7 results are
+              self-reflection tools and should not be interpreted
+              as a medical diagnosis.
             </p>
+
           </div>
+
         </div>
+
       )}
+
     </section>
+
   );
 };
+
 
 export default MultimodalAnalysis;

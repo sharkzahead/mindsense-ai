@@ -27,7 +27,7 @@ def get_emergency_notifications(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    user_id = current_user["user_id"]
+    user_id = current_user.id
 
     notifications = (
         db.query(EmergencyNotification)

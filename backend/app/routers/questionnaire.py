@@ -25,7 +25,7 @@ def submit_phq9(
 ):
     return save_phq9(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         data=data,
     )
 
@@ -36,6 +36,6 @@ def phq9_history(
     current_user=Depends(get_current_user),
 ):
     return get_phq9_history(
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         db=db,
     )

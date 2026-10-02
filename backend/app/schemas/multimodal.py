@@ -1,7 +1,12 @@
 from pydantic import BaseModel, Field
 
 
+# ============================================================
+# REQUEST
+# ============================================================
+
 class MultimodalRequest(BaseModel):
+
     text: str = Field(
         ...,
         min_length=1,
@@ -9,9 +14,70 @@ class MultimodalRequest(BaseModel):
     )
 
 
+# ============================================================
+# RESPONSE
+# ============================================================
+
 class MultimodalResponse(BaseModel):
+
     response: str
+
+    # --------------------------------------------------------
+    # Text
+    # --------------------------------------------------------
+
     sentiment: str
-    sentiment_confidence: float | None
-    facial_emotion: str | None
-    facial_confidence: float | None
+
+    sentiment_confidence: float | None = None
+
+    # --------------------------------------------------------
+    # Facial expression
+    # --------------------------------------------------------
+
+    facial_emotion: str | None = None
+
+    facial_confidence: float | None = None
+
+    # --------------------------------------------------------
+    # Sleep
+    # --------------------------------------------------------
+
+    sleep_hours: int | None = None
+
+    sleep_score: int | None = None
+
+    # --------------------------------------------------------
+    # Stress
+    # --------------------------------------------------------
+
+    stress_level: int | None = None
+
+    stress_category: str | None = None
+
+    # --------------------------------------------------------
+    # PHQ-9
+    # --------------------------------------------------------
+
+    phq9_score: int | None = None
+
+    phq9_severity: str | None = None
+
+    # --------------------------------------------------------
+    # GAD-7
+    # --------------------------------------------------------
+
+    gad7_score: int | None = None
+
+    gad7_severity: str | None = None
+
+    # --------------------------------------------------------
+    # Exercise
+    # --------------------------------------------------------
+
+    exercise_score: int | None = None
+
+    # --------------------------------------------------------
+    # Social
+    # --------------------------------------------------------
+
+    social_score: int | None = None

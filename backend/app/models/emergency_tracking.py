@@ -7,7 +7,11 @@ from app.database.base import Base
 class EmergencyTrackingSession(Base):
     __tablename__ = "emergency_tracking_sessions"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True,
+    )
 
     user_id = Column(
         Integer,
@@ -23,9 +27,15 @@ class EmergencyTrackingSession(Base):
         index=True,
     )
 
-    latitude = Column(Float, nullable=True)
+    latitude = Column(
+        Float,
+        nullable=True,
+    )
 
-    longitude = Column(Float, nullable=True)
+    longitude = Column(
+        Float,
+        nullable=True,
+    )
 
     active = Column(
         Boolean,

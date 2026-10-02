@@ -37,7 +37,7 @@ def get_contacts(
         db.query(EmergencyContact)
         .filter(
             EmergencyContact.user_id
-            == current_user["user_id"]
+            == current_user.id
         )
         .order_by(EmergencyContact.id.asc())
         .all()
@@ -53,7 +53,7 @@ def create_contact(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    user_id = current_user["user_id"]
+    user_id = current_user.id
 
     existing_count = (
         db.query(EmergencyContact)
@@ -97,7 +97,7 @@ def update_contact(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    user_id = current_user["user_id"]
+    user_id = current_user.id
 
     existing = (
         db.query(EmergencyContact)
@@ -136,7 +136,7 @@ def delete_contact(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    user_id = current_user["user_id"]
+    user_id = current_user.id
 
     existing = (
         db.query(EmergencyContact)

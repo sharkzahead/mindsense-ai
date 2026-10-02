@@ -38,7 +38,7 @@ def create_entry(
 
     return create_journal(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         data=data,
     )
 
@@ -54,7 +54,7 @@ def history(
 
     return get_history(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
     )
 
 @router.get("/summary")
@@ -65,5 +65,5 @@ def mood_summary(
 
     return get_mood_summary(
         db,
-        current_user["user_id"],
+        current_user.id,
     )

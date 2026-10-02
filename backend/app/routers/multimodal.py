@@ -31,6 +31,6 @@ def multimodal_analysis(
 ):
     return generate_multimodal_response(
         db=db,
-        user_id=current_user["user_id"],
+        user_id=current_user.id,
         text=request.text,
     )
