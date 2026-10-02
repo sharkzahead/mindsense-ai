@@ -68,8 +68,8 @@ export const login = async (
     response.data.access_token;
 
   localStorage.setItem(
-    "accesstoken",
-    accessToken,
+  "token",
+  accessToken,
   );
 
   console.log(

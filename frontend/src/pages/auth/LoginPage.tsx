@@ -30,7 +30,6 @@ const LoginPage = () => {
         password,
       });
 
-      localStorage.setItem("token", response.access_token);
 
       navigate("/dashboard");
     } catch (error) {
