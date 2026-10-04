@@ -13,7 +13,6 @@ from app.models import exercise
 from app.models import social
 from app.models import chat
 from app.models import journal
-from app.models.emotion import EmotionAssessment
 from app.models.emergency_contact import EmergencyContact
 from app.routers.emergency_settings import router as emergency_settings_router
 from app.models.emergency_notification import EmergencyNotification
@@ -31,8 +30,6 @@ from app.routers import social as social_router
 from app.routers import ai as ai_router
 from app.routers import journal
 from app.routers import chat
-from app.routers.emotion import router as emotion_router
-from app.models.emotion import EmotionAssessment
 from app.routers.sentiment import router as sentiment_router
 from app.routers.multimodal import router as multimodal_router
 from app.routers.emergency_contacts import (
@@ -70,7 +67,6 @@ app.include_router(social_router.router)
 app.include_router(ai_router.router)
 app.include_router(journal.router)
 app.include_router(chat.router)
-app.include_router(emotion_router)
 app.include_router(sentiment_router)
 app.include_router(multimodal_router)
 app.include_router(emergency_contacts_router)
