@@ -40,7 +40,7 @@ from app.routers.emergency_notifications import (
 )
 
 from app.routers.emergency_tracking import router as emergency_tracking_router
-#Base.metadata.create_all(bind=engine)
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="MindSense AI API",
