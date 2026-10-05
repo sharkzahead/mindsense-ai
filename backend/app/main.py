@@ -50,6 +50,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
+        "https://mindsense-ai-sigma.vercel.app",
         "https://mindsense-ez3dxdiuy-sharkkk1.vercel.app",
     ],
     allow_credentials=False,
