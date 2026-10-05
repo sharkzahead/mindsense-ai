@@ -1,3 +1,4 @@
+
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, LogIn } from "lucide-react";
 import { useState } from "react";
@@ -30,8 +31,39 @@ const LoginPage = () => {
         password,
       });
 
+      // ============================================
+      // SAVE JWT TOKEN
+      // ============================================
+
+      if (!response?.access_token) {
+        throw new Error("Login succeeded but no access token was returned.");
+      }
+
+      localStorage.setItem(
+        "token",
+        response.access_token,
+      );
+
+      console.log("Access token saved: YES");
+
+      // ============================================
+      // VERIFY TOKEN WAS SAVED
+      // ============================================
+
+      const savedToken = localStorage.getItem("token");
+
+      if (!savedToken) {
+        throw new Error("Unable to save authentication token.");
+      }
+
+      console.log("Token verification: SUCCESS");
+
+      // ============================================
+      // GO TO DASHBOARD
+      // ============================================
 
       navigate("/dashboard");
+
     } catch (error) {
       console.error("Login error:", error);
       alert("Invalid email or password.");
@@ -69,7 +101,10 @@ const LoginPage = () => {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="email" className="text-slate-200">
+            <Label
+              htmlFor="email"
+              className="text-slate-200"
+            >
               Email
             </Label>
 
@@ -106,7 +141,11 @@ const LoginPage = () => {
             <div className="relative">
               <Input
                 id="password"
-                type={showPassword ? "text" : "password"}
+                type={
+                  showPassword
+                    ? "text"
+                    : "password"
+                }
                 placeholder="Enter your password"
                 value={password}
                 onChange={(event) =>
@@ -124,7 +163,9 @@ const LoginPage = () => {
                     : "Show password"
                 }
                 onClick={() =>
-                  setShowPassword((current) => !current)
+                  setShowPassword(
+                    (current) => !current,
+                  )
                 }
                 className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-2 text-slate-400 transition hover:bg-white/5 hover:text-white"
               >
@@ -150,7 +191,9 @@ const LoginPage = () => {
             disabled={loading}
             className="h-12 w-full"
           >
-            {loading ? "Signing in..." : "Sign in"}
+            {loading
+              ? "Signing in..."
+              : "Sign in"}
           </Button>
         </form>
 
@@ -166,9 +209,9 @@ const LoginPage = () => {
       </div>
 
       <p className="mt-6 text-center text-xs leading-5 text-slate-500">
-        MindSense AI provides educational information and
-        emotional support only. It is not a medical diagnosis
-        tool.
+        MindSense AI provides educational information
+        and emotional support only. It is not a medical
+        diagnosis tool.
       </p>
     </div>
   );
