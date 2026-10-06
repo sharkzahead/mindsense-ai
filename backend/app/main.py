@@ -32,6 +32,7 @@ from app.routers import journal
 from app.routers import chat
 from app.routers.sentiment import router as sentiment_router
 from app.routers.multimodal import router as multimodal_router
+from app.routers.emotion import router as emotion_router
 from app.routers.emergency_contacts import (
     router as emergency_contacts_router,
 )
@@ -76,6 +77,7 @@ app.include_router(emergency_contacts_router)
 app.include_router(emergency_settings_router)
 app.include_router(emergency_notifications_router)
 app.include_router(emergency_tracking_router)
+app.include_router(emotion_router)
 
 @app.get("/")
 def root():
